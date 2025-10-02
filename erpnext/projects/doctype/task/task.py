@@ -3,14 +3,17 @@
 
 
 import json
+from typing import cast
 
 import frappe
 from frappe import _, throw
 from frappe.desk.form.assign_to import clear, close_all_assignments
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import add_days, cstr, date_diff, flt, get_link_to_form, getdate, today
-from frappe.utils.data import format_date
+from frappe.utils.data import format_date, get_abbr
 from frappe.utils.nestedset import NestedSet
+
+from erpnext.projects.doctype.project.project import Project
 
 
 class CircularReferenceError(frappe.ValidationError):
@@ -57,9 +60,7 @@ class Task(NestedSet):
 		review_date: DF.Date | None
 		rgt: DF.Int
 		start: DF.Int
-		status: DF.Literal[
-			"Open", "Working", "Pending Review", "Overdue", "Template", "Completed", "Cancelled"
-		]
+		status: DF.Literal["Open", "Working", "Pending Review", "Overdue", "Template", "Completed", "Cancelled"]
 		subject: DF.Data
 		task_weight: DF.Float
 		template_task: DF.Data | None
@@ -73,8 +74,18 @@ class Task(NestedSet):
 	def get_customer_details(self):
 		cust = frappe.db.sql("select customer_name from `tabCustomer` where name=%s", self.customer)
 		if cust:
-			ret = {"customer_name": cust and cust[0][0] or ""}
+			ret = {"customer_name": (cust and cust[0][0]) or ""}
 			return ret
+
+	def autoname(self):
+		if not self.project:
+			throw(_("Project is mandatory to auto name the Task."))
+		doc = cast(Project, frappe.get_doc("Project", self.project))
+		if not doc:
+			throw(_("Project {0} does not exist.").format(self.project))
+		count = frappe.db.count("Task", {"project": self.project})
+		self.name = f"{get_abbr(doc.project_name, 3)}-{count+1}"
+
 
 	def validate(self):
 		self.validate_dates()

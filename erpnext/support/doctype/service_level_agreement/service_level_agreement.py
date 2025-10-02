@@ -484,9 +484,13 @@ def get_documents_with_active_service_level_agreement():
 
 
 def set_documents_with_active_service_level_agreement():
-	active = frozenset(
-		sla.document_type for sla in frappe.get_all("Service Level Agreement", fields=["document_type"])
-	)
+	try:
+		active = frozenset(
+			sla.document_type for sla in frappe.get_all("Service Level Agreement", fields=["document_type"])
+		)
+	except frappe.db.TableMissingError:
+		# Table doesn't exist (e.g., during uninstallation)
+		active = frozenset()
 	frappe.cache.set_value("doctypes_with_active_sla", active)
 	return active
 

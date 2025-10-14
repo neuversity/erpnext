@@ -863,17 +863,41 @@ class JournalEntry(AccountsController):
 
 				d.against_account = frappe.db.get_value(d.reference_type, d.reference_name, field)
 		else:
-			for d in self.get("accounts"):
-				if flt(d.debit) > 0:
-					accounts_debited.append(d.party or d.account)
-				if flt(d.credit) > 0:
-					accounts_credited.append(d.party or d.account)
+			missing_config_rows = []
 
 			for d in self.get("accounts"):
 				if flt(d.debit) > 0:
-					d.against_account = ", ".join(list(set(accounts_credited)))
+					account = d.party or d.account
+					if account:
+						accounts_debited.append(account)
+					else:
+						missing_config_rows.append(d.idx)
 				if flt(d.credit) > 0:
-					d.against_account = ", ".join(list(set(accounts_debited)))
+					account = d.party or d.account
+					if account:
+						accounts_credited.append(account)
+					else:
+						missing_config_rows.append(d.idx)
+
+			if missing_config_rows:
+				frappe.throw(
+					msg=_("Journal Entry has missing account configuration in row(s): {0}<br><br>"
+						"<b>This error typically occurs when making bank entries from Payroll Entry and you not set \"Payment Entry\" > \"Payment Account\".</b>"
+                        "<b>Or you already set, but forget to update/save the Payroll Entry before you submit"
+                        "the Payment Entry</b><br><br>"
+						"<b>Please check the following settings:</b><br>"
+						"1. <b>Company Settings:</b> Ensure 'Default Payable Account' is set<br>"
+						"2. <b>Mode of Payment:</b> Check that your payment mode (e.g., Bank) has a default account configured for your company<br>"
+						"3. <b>Salary Components:</b> Verify all salary components have proper accounts linked<br>"
+						"<i>Navigate to Setup > Accounting > Mode of Payment to configure payment accounts.</i>").format(", ".join(map(str, missing_config_rows))),
+					title=_("Missing Account Configuration")
+				)
+
+			for d in self.get("accounts"):
+				if flt(d.debit) > 0:
+					d.against_account = ", ".join(list(set(filter(None, accounts_credited))))
+				if flt(d.credit) > 0:
+					d.against_account = ", ".join(list(set(filter(None, accounts_debited))))
 
 	def validate_debit_credit_amount(self):
 		if not (self.voucher_type == "Exchange Gain Or Loss" and self.multi_currency):
